@@ -27,17 +27,37 @@ const angularApp = new AngularNodeAppEngine();
 /**
  * Proxy API endpoint for data saving browser
  */
-app.get('/api/proxy', async (req, res): Promise<any> => {
+app.get('/api/proxy', async (req, res): Promise<void> => {
   const target = req.query['url'] as string;
-  if (!target) return res.status(400).send('No url');
+  if (!target) {
+    res.status(400).send('No url');
+    return;
+  }
+
+  let parsed: URL;
   try {
-    const r = await fetch(target, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    parsed = new URL(target);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      res.status(400).send('Invalid protocol');
+      return;
+    }
+  } catch {
+    res.status(400).send('Invalid url');
+    return;
+  }
+
+  try {
+    const r = await fetch(parsed.toString(), { headers: { 'User-Agent': 'Mozilla/5.0' } });
     const text = await r.text();
+    const rawBytes = Buffer.byteLength(text, 'utf8');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Content-Type', 'text/html');
-    return res.send(text);
-  } catch (e: any) {
-    return res.status(500).send('Failed: ' + (e?.message || e));
+    res.setHeader('Access-Control-Expose-Headers', 'X-DataSlim-Raw-Bytes');
+    res.setHeader('X-DataSlim-Raw-Bytes', String(rawBytes));
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(text);
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : String(e);
+    res.status(500).send('Failed: ' + message);
   }
 });
 
